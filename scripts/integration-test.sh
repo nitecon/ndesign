@@ -42,17 +42,29 @@ sleep 1
 curl -sf "${SERVER_URL}/demo/bindings.html" > /dev/null || { fail "Static server did not start"; cat /tmp/ndesign-static.log; kill $SERVER_PID 2>/dev/null; exit 1; }
 pass "Static server is running"
 
-# Remote public test server (where REST/SSE/WS actually connect)
-REMOTE_URL="https://test.nitecon.org"
-curl -sf "${REMOTE_URL}/api/stats" > /dev/null || { fail "Remote test server unreachable (${REMOTE_URL})"; kill $SERVER_PID 2>/dev/null; exit 1; }
-pass "Remote test server reachable"
-
 cleanup() {
   info "Cleaning up..."
   kill $SERVER_PID 2>/dev/null || true
   agent-browser close 2>/dev/null || true
 }
 trap cleanup EXIT
+
+# Test local select modules before any remote demo checks.
+info "Test: async-populated select"
+agent-browser open "${SERVER_URL}/scripts/fixtures/async-select.html" > /dev/null
+agent-browser wait --fn 'document.body.dataset.result !== undefined'
+SELECT_RESULT=$(agent-browser eval 'document.body.dataset.result' 2>/dev/null || echo "")
+if [[ "$SELECT_RESULT" == *"passed"* ]]; then
+  pass "Async select: fetched options, trigger, selection, repeated refresh and teardown"
+else
+  fail "Async select regression failed"
+  agent-browser get text '#result'
+fi
+
+# Remote public test server (where REST/SSE/WS actually connect)
+REMOTE_URL="https://test.nitecon.org"
+curl -sf "${REMOTE_URL}/api/stats" > /dev/null || { fail "Remote test server unreachable (${REMOTE_URL})"; kill $SERVER_PID 2>/dev/null; exit 1; }
+pass "Remote test server reachable"
 
 # ===== Test 1: index.html loads =====
 info "Test: index.html loads"

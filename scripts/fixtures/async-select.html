@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Async select regression</title>
+</head>
+<body>
+  <form>
+    <label for="run">Training run</label>
+    <select id="run" name="run"></select>
+  </form>
+  <pre id="result">Running async select regression…</pre>
+  <script type="module">
+    import { refreshSelect } from '../../js/ndesign.js';
+    import { destroySelects } from '../../js/select.js';
+
+    function assert(condition, message) {
+      if (!condition) throw new Error(message);
+    }
+
+    async function testAsyncSelect() {
+      // Let the public entrypoint finish its automatic initialization first.
+      if (document.readyState === 'loading') {
+        await new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, { once: true }));
+      }
+      const select = document.querySelector('#run');
+      const form = select.form;
+      let changes = 0;
+      select.addEventListener('change', () => changes++);
+      assert(select.nextElementSibling.classList.contains('nd-select'), 'Empty select is enhanced');
+      assert(document.querySelectorAll('.nd-select-option').length === 0, 'Menu starts empty');
+
+      // A local data URL exercises fetch + JSON without an external API.
+      const rows = [{ id: 'a', name: 'Run A' }, { id: 'b', name: 'Run B' }];
+      const response = await fetch('data:application/json,' + encodeURIComponent(JSON.stringify(rows)));
+      const runs = await response.json();
+      select.replaceChildren(...runs.map(run => new Option(run.name, run.id)));
+      refreshSelect(select);
+
+      assert(document.querySelector('#run') === select, 'Native element is preserved');
+      assert(document.querySelectorAll('.nd-select').length === 1, 'One wrapper after refresh');
+      assert(document.querySelector('.nd-select-value').textContent === 'Run A', 'Trigger shows first fetched option');
+      const options = document.querySelectorAll('.nd-select-option');
+      assert(Array.from(options, option => option.textContent).join(',') === 'Run A,Run B', 'Menu shows fetched options');
+      document.querySelector('.nd-select-trigger').click();
+      assert(document.querySelector('.nd-select').classList.contains('nd-open'), 'Fetched menu opens');
+      options[1].click();
+      assert(select.value === 'b' && changes === 1, 'Fetched option updates native value and existing listener');
+      assert(new FormData(form).get('run') === 'b', 'Form submits fetched selection');
+      assert(document.querySelector('.nd-select-value').textContent === 'Run B', 'Trigger follows selection');
+
+      select.replaceChildren(new Option('Run C', 'c'));
+      refreshSelect(select);
+      assert(document.querySelectorAll('.nd-select').length === 1, 'Repeated refresh keeps one wrapper');
+      assert(document.querySelectorAll('.nd-select-option').length === 1, 'Repeated refresh removes stale options');
+      assert(document.querySelector('.nd-select-value').textContent === 'Run C', 'Repeated refresh updates trigger');
+      assert(changes === 1, 'Refresh does not dispatch synthetic change events');
+      destroySelects();
+      assert(!document.querySelector('.nd-select'), 'Teardown removes refreshed wrapper');
+      assert(document.querySelector('#run') === select, 'Teardown preserves native element');
+    }
+
+    testAsyncSelect().then(() => {
+      document.body.dataset.result = 'passed';
+      document.querySelector('#result').textContent = 'Async select regression passed';
+    }).catch(error => {
+      document.body.dataset.result = 'failed';
+      document.querySelector('#result').textContent = error.stack;
+    });
+  </script>
+</body>
+</html>

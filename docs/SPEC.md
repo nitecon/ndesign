@@ -3841,6 +3841,32 @@ Populate a `<select>` from a JSON array at runtime:
 - The custom-dropdown wrapper is rebuilt automatically by `refreshSelect()` after population; no extra JS needed.
 - To refresh on a store change: `data-nd-success="refresh:#run"` or dispatch `nd:refresh` on the select element.
 
+For an application-managed async fetch, keep the same native element and
+refresh once the new options (and any desired selection) are set:
+
+```html
+<label for="async-run">Training run</label>
+<select id="async-run" name="run"></select>
+```
+
+```javascript
+// Run after NDesign.init() has enhanced the initially empty select.
+async function loadRuns() {
+  const select = document.querySelector('#async-run');
+  const response = await fetch('/api/training/runs');
+  if (!response.ok) throw new Error('Could not load runs');
+  const runs = await response.json(); // [{ id: 1, name: 'Run A' }, ...]
+  select.replaceChildren(...runs.map(run => new Option(run.name, run.id)));
+  NDesign.refreshSelect(select);
+}
+
+loadRuns().catch(console.error);
+```
+
+Call `refreshSelect` again after later option updates. It refreshes the
+visible trigger and menu without replacing the native select, so its
+event listeners and form value remain available.
+
 ---
 
 ndesign auto-enhances every non-multi `<select>` on the page into a
